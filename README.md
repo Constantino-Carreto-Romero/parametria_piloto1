@@ -1,0 +1,1 @@
+# parametria_piloto1
