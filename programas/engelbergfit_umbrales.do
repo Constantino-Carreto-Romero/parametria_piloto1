@@ -1,3 +1,16 @@
+*===============================================================================
+* engelbergfit_umbrales_corregido.do
+* Copia de engelbergfit_umbrales.do (Artículo ENECI 2025 v2, do-files\engelbergfit,
+* 11/06/2025) con TRES correcciones, marcadas con «CORRECCIÓN» en el código:
+*   1. Dos tramos con puntos abajo y en medio (sin puntos arriba): el soporte
+*      inferior usa t1 (probabilidad de abajo) y no t2 (probabilidad de arriba,
+*      que en ese caso vale 0).
+*   2. Varianza de la beta: el denominador es (a+b)^2*(a+b+1); el original
+*      sumaba los dos factores en vez de multiplicarlos.
+*   3. Si el ajuste de la beta no converge para una persona, ya no se detiene
+*      el programa: esa persona queda sin resultado y <name>_noconv = 1.
+* Todo lo demás es idéntico al original.
+*===============================================================================
 
 
 
@@ -178,7 +191,8 @@ replace `name'_b=`high'+`t2'*rango if `p_less'==0  & `bin_use'==2 & `valid'==1
 
 *Valores por debajo del rango
 
-replace `name'_a=`low'-`t2'*rango if `p_more'==0  & `bin_use'==2 & `valid'==1
+* CORRECCIÓN 1: t1 (probabilidad de abajo); el original usaba t2, que aquí vale 0
+replace `name'_a=`low'-`t1'*rango if `p_more'==0  & `bin_use'==2 & `valid'==1
 replace `name'_b=`high' if `p_more'==0  & `bin_use'==2 & `valid'==1
 
 
@@ -272,12 +286,15 @@ replace ceiling=r if bin==3
 
 gen ceiling_01=(ceiling-l)/(r-l)
 
+* CORRECCIÓN 3: si no converge, la persona queda sin resultado y se marca
+gen `name'_noconv=0
 foreach x in `ids'{
-	nl (F=ibeta({a},{b},ceiling_01)) if `id'==`x', init(a 1.2 b 1.2 ) nocons 
-	
+	capture nl (F=ibeta({a},{b},ceiling_01)) if `id'==`x', init(a 1.2 b 1.2 ) nocons 
+	if _rc==0 {
 	replace `name'_abeta=_b[/a] if `id'==`x'
 	replace `name'_bbeta=_b[/b] if `id'==`x'
-	
+	}
+	else replace `name'_noconv=1 if `id'==`x'
 }
 
 gen `name'_mean=(`name'_abeta/(`name'_abeta+`name'_bbeta))*(r-l)+l
@@ -285,11 +302,12 @@ gen `name'_median=invibeta(`name'_abeta,`name'_bbeta,0.5)*(r-l)+l
 gen `name'_mode=(`name'_abeta-1)/(`name'_abeta+`name'_bbeta-2)*(r-l)+l
 
 
-gen `name'_var= ((r-l)^2)*(`name'_abeta*`name'_bbeta)/((`name'_abeta+`name'_bbeta)^2+(`name'_abeta+`name'_bbeta+1))
+* CORRECCIÓN 2: (a+b)^2 * (a+b+1); el original sumaba en vez de multiplicar
+gen `name'_var= ((r-l)^2)*(`name'_abeta*`name'_bbeta)/(((`name'_abeta+`name'_bbeta)^2)*(`name'_abeta+`name'_bbeta+1))
 
 keep if bin==1
 
-keep `id' `name'_abeta `name'_bbeta `name'_mean `name'_median `name'_mode `name'_var
+keep `id' `name'_abeta `name'_bbeta `name'_mean `name'_median `name'_mode `name'_var `name'_noconv
 
 tempfile beta
 save `beta'
